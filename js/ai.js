@@ -27,6 +27,14 @@ window.App = window.App || {};
 
   ai.configured = function () { return !!ai.getConfig().key; };
 
+  /* 服务商预设（预检已实测验证；智谱标注仅供了解） */
+  ai.PRESETS = [
+    { name: '魔搭（需绑阿里云，2魔挞/次）', url: 'https://api-inference.modelscope.cn/v1/chat/completions', model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017' },
+    { name: '硅基流动（有免费模型）', url: 'https://api.siliconflow.cn/v1/chat/completions', model: 'Qwen/Qwen2.5-7B-Instruct' },
+    { name: 'DeepSeek（低价按量）', url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
+    { name: '智谱 GLM（网页直连当前受限）', url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions', model: 'glm-4-flash' }
+  ];
+
   /* 测试连通性与密钥 */
   ai.test = function () {
     return ai.chat([
@@ -95,7 +103,7 @@ window.App = window.App || {};
       });
     }).catch(function (e) {
       if (e instanceof TypeError) {
-        throw new Error('网络请求失败：接口地址不可达或浏览器阻止了跨域请求');
+        throw new Error('网络请求失败：请求被浏览器跨域预检拦截。若用的是智谱接口：智谱近期已禁止网页直连，请点「快速填入」改用 DeepSeek 或硅基流动');
       }
       throw e;
     });
