@@ -6,14 +6,26 @@ window.App = window.App || {};
   var app = {};
   var view = { chapter: {}, search: {} };
   var curRoute = null;
-  var DEFAULT_AI_URL = 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
+  var DEFAULT_AI_URL = 'https://api-inference.modelscope.cn/v1/chat/completions';
+
+  /* AI 服务商预设按钮 */
+  function aiPresetButtonsHtml() {
+    if (!A.ai || !A.ai.PRESETS) return '';
+    var h = '<div class="field"><label>快速填入服务商（点选后粘贴对应密钥即可）</label><div class="btn-row">';
+    A.ai.PRESETS.forEach(function (p, i) {
+      h += '<button class="btn sm" data-act="ai-preset" data-i="' + i + '">' + util.esc(p.name) + '</button>';
+    });
+    h += '</div></div>';
+    return h;
+  }
 
   /* AI 设置弹窗（做题时未配密钥也会弹出） */
   app.openAiSettings = function () {
-    var cfg = A.ai ? A.ai.getConfig() : { url: DEFAULT_AI_URL, model: 'glm-4-flash', key: '' };
+    var cfg = A.ai ? A.ai.getConfig() : { url: DEFAULT_AI_URL, model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', key: '' };
     util.modal({
       title: '✨ AI 解析设置',
-      html: '<div class="small muted" style="margin-bottom:10px">推荐智谱开放平台（bigmodel.cn）注册并创建 API Key，glm-4-flash 模型免费。密钥只保存在本机浏览器。</div>' +
+      html: aiPresetButtonsHtml() +
+        '<div class="small muted" style="margin-bottom:10px">默认使用魔搭 ModelScope 的 DeepSeek 模型（需在 modelscope.cn 绑定阿里云账号并创建访问令牌）。也可改用 DeepSeek 官方或硅基流动。密钥只保存在本机浏览器。</div>' +
         '<div class="field"><label>接口地址</label><input id="aiUrl" type="text" value="' + util.esc(cfg.url) + '"></div>' +
         '<div class="field"><label>模型</label><input id="aiModel" type="text" value="' + util.esc(cfg.model) + '"></div>' +
         '<div class="field" style="margin:0"><label>API 密钥</label><input id="aiKey" type="password" value="' + util.esc(cfg.key) + '" placeholder="粘贴你的 API Key"></div>',
@@ -248,6 +260,10 @@ window.App = window.App || {};
       name: '错题重练', ico: '✗',
       desc: p.wrong ? ('当前有 ' + p.wrong + ' 道错题待重练') : '暂无错题，做得不错'
     });
+    h += modeCard('fav', bank.id, qsuffix, {
+      name: '收藏重练', ico: '★',
+      desc: p.fav ? ('当前有 ' + p.fav + ' 道收藏题可重练') : '暂无收藏，刷题时点☆收藏'
+    });
     h += '</div>';
 
     /* 其他入口 */
@@ -340,7 +356,9 @@ window.App = window.App || {};
     if (!bank) return '<div class="empty">题库不存在</div>';
     var list = store.favList(bank);
     var h = '<div class="page-head"><h1>我的收藏</h1><p>' + util.esc(bank.name) + ' · 共 ' + list.length + ' 道收藏题</p></div>';
-    h += '<div class="btn-row" style="margin-bottom:14px"><a class="btn" href="#/bank/' + bank.id + '">返回题库</a></div>';
+    h += '<div class="btn-row" style="margin-bottom:14px">';
+    if (list.length) h += '<a class="btn primary" href="#/practice/' + bank.id + '?mode=fav">★ 开始重练收藏题</a>';
+    h += '<a class="btn" href="#/bank/' + bank.id + '">返回题库</a></div>';
     if (!list.length) {
       return h + '<div class="empty"><div class="e-ico">☆</div><div class="e-title">还没有收藏题目</div>' +
         '<div class="e-desc">刷题时点击右上角星标即可收藏</div></div>';
@@ -403,10 +421,11 @@ window.App = window.App || {};
     if (A.ai) {
       var cfg = A.ai.getConfig();
       h += '<div class="small muted" style="margin-bottom:10px">做题时可一键调用 AI 生成本题解析。密钥只保存在本机浏览器，不会上传；调用时题目内容会发送给你选择的服务商。' +
-        (cfg.url.indexOf('bigmodel') >= 0 ? '推荐智谱开放平台（bigmodel.cn）的免费模型 glm-4-flash。' : '') + '</div>';
+        '默认服务商为魔搭 ModelScope（DeepSeek 模型），也可改用 DeepSeek 官方或硅基流动。</div>';
+      h += aiPresetButtonsHtml();
       h += '<div class="grid2">' +
         '<div class="field"><label for="aiUrl">接口地址</label><input id="aiUrl" type="text" value="' + util.esc(cfg.url) + '" placeholder="' + DEFAULT_AI_URL + '"></div>' +
-        '<div class="field"><label for="aiModel">模型</label><input id="aiModel" type="text" value="' + util.esc(cfg.model) + '" placeholder="glm-4-flash"></div>' +
+        '<div class="field"><label for="aiModel">模型</label><input id="aiModel" type="text" value="' + util.esc(cfg.model) + '" placeholder="deepseek-ai/DeepSeek-V4.1-Flash-1017"></div>' +
         '</div>';
       h += '<div class="field"><label for="aiKey">API 密钥</label><input id="aiKey" type="password" value="' + util.esc(cfg.key) + '" placeholder="粘贴你的 API Key"></div>';
       h += '<div class="btn-row"><button class="btn primary" data-act="ai-save">保存</button>' +
@@ -633,6 +652,16 @@ window.App = window.App || {};
       }
 
       /* AI 设置 */
+      case 'ai-preset': {
+        var p = A.ai.PRESETS[parseInt(el.getAttribute('data-i'), 10)];
+        if (!p) break;
+        var scopeP = el.closest('.modal') || document;
+        var uP = scopeP.querySelector('#aiUrl'), mP = scopeP.querySelector('#aiModel');
+        if (uP) uP.value = p.url;
+        if (mP) mP.value = p.model;
+        util.toast('已填入 ' + p.name + '，请粘贴对应服务商的密钥');
+        break;
+      }
       case 'ai-save': {
         var mask0 = el.closest('.modal');
         var scope0 = mask0 || document;

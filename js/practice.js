@@ -1,4 +1,4 @@
-/* ===== 练习引擎：顺序 / 随机 / 背题 / 错题重练 ===== */
+/* ===== 练习引擎：顺序 / 随机 / 背题 / 错题重练 / 收藏重练 ===== */
 window.App = window.App || {};
 (function (A) {
   'use strict';
@@ -9,7 +9,8 @@ window.App = window.App || {};
     seq:    { name: '顺序练习', ico: '→', desc: '按题库原顺序逐题作答，即时判分' },
     random: { name: '随机练习', ico: '⇄', desc: '打乱题目顺序，避免记住位置' },
     recite: { name: '背题模式', ico: '☰', desc: '直接显示答案与解析，快速过题' },
-    wrong:  { name: '错题重练', ico: '✗', desc: '只练答错且未标记掌握的题目' }
+    wrong:  { name: '错题重练', ico: '✗', desc: '只练答错且未标记掌握的题目' },
+    fav:    { name: '收藏重练', ico: '★', desc: '只练已收藏的题目，可反复过' }
   };
   practice.MODES = MODES;
   practice.modeName = function (m) { return (MODES[m] || {}).name || m; };
@@ -34,6 +35,11 @@ window.App = window.App || {};
       pool = chapter && chapter !== '__all'
         ? wrong.filter(function (q) { return q.chapter === chapter; })
         : wrong;
+    } else if (mode === 'fav') {
+      var faved = store.favList(bank);
+      pool = chapter && chapter !== '__all'
+        ? faved.filter(function (q) { return q.chapter === chapter; })
+        : faved;
     } else if (mode === 'random') {
       pool = shuffle(pool);
     }
@@ -49,7 +55,7 @@ window.App = window.App || {};
       session: { correct: 0, wrong: 0, done: 0 }
     };
     if (mode === 'recite') pool.forEach(function (q) { st.revealed[q.id] = true; });
-    // 错题重练时跳过已掌握的题
+    // 错题/收藏重练已在上面按模式过滤过题目池
     setupProgress();
   };
 
@@ -84,7 +90,7 @@ window.App = window.App || {};
     if (!st.questions.length) {
       var msg = st.mode === 'wrong'
         ? '太棒了，当前没有需要重练的错题。'
-        : '该范围内没有题目。';
+        : (st.mode === 'fav' ? '该范围内还没有收藏的题目。' : '该范围内没有题目。');
       return '<div class="page-head"><h1>' + util.esc(MODES[st.mode].name) + '</h1>' +
         '<p>' + util.esc(st.bank.name) + '</p></div>' +
         '<div class="empty"><div class="e-ico">✓</div><div class="e-title">' + msg + '</div>' +

@@ -1,4 +1,5 @@
-/* ===== AI 解析（智谱 GLM 等OpenAI兼容接口，浏览器直连）=====
+/* ===== AI 解析（OpenAI 兼容接口，浏览器直连）=====
+ * 默认服务商：魔搭 ModelScope（deepseek 系列模型）。
  * 密钥只存在本机浏览器，调用时从浏览器直接发往 AI 服务商。
  * 生成的解析按题目缓存（存答题记录的 exp 字段），随数据导出/导入一起迁移。
  */
@@ -8,12 +9,19 @@ window.App = window.App || {};
   var util = A.util, store = A.store;
   var ai = {};
 
-  var DEFAULT_URL = 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
-  var DEFAULT_MODEL = 'glm-4-flash';
+  var DEFAULT_URL = 'https://api-inference.modelscope.cn/v1/chat/completions';
+  var DEFAULT_MODEL = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
+
+  /* 兼容处理：早期版本默认存的是智谱地址，现已弃用，遇到则回退到新的默认服务商 */
+  function isRetired(url) {
+    return /bigmodel\.cn/i.test(String(url || ''));
+  }
 
   ai.getConfig = function () {
+    var url = store.getSetting('aiUrl', DEFAULT_URL) || DEFAULT_URL;
+    if (isRetired(url)) url = DEFAULT_URL;
     return {
-      url: store.getSetting('aiUrl', DEFAULT_URL) || DEFAULT_URL,
+      url: url,
       model: store.getSetting('aiModel', DEFAULT_MODEL) || DEFAULT_MODEL,
       key: store.getSetting('aiKey', '') || ''
     };
@@ -27,12 +35,11 @@ window.App = window.App || {};
 
   ai.configured = function () { return !!ai.getConfig().key; };
 
-  /* 服务商预设（预检已实测验证；智谱标注仅供了解） */
+  /* 服务商预设（按推荐顺序排列，第一项为默认） */
   ai.PRESETS = [
-    { name: '魔搭（需绑阿里云，2魔挞/次）', url: 'https://api-inference.modelscope.cn/v1/chat/completions', model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017' },
+    { name: '魔搭 ModelScope（DeepSeek，需绑阿里云）', url: 'https://api-inference.modelscope.cn/v1/chat/completions', model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017' },
     { name: '硅基流动（有免费模型）', url: 'https://api.siliconflow.cn/v1/chat/completions', model: 'Qwen/Qwen2.5-7B-Instruct' },
-    { name: 'DeepSeek（低价按量）', url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
-    { name: '智谱 GLM（网页直连当前受限）', url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions', model: 'glm-4-flash' }
+    { name: 'DeepSeek 官方（低价按量）', url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' }
   ];
 
   /* 测试连通性与密钥 */
@@ -103,7 +110,7 @@ window.App = window.App || {};
       });
     }).catch(function (e) {
       if (e instanceof TypeError) {
-        throw new Error('网络请求失败：请求被浏览器跨域预检拦截。若用的是智谱接口：智谱近期已禁止网页直连，请点「快速填入」改用 DeepSeek 或硅基流动');
+        throw new Error('网络请求失败：可能是接口地址不受支持或被浏览器跨域预检拦截。请在「数据 → AI 解析设置」点「快速填入」选择服务商，或手动核对接口地址');
       }
       throw e;
     });
