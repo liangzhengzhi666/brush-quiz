@@ -110,12 +110,55 @@ window.App = window.App || {};
     return false;
   };
 
+  /* ---------- 选项打乱 ----------
+   * 做法：为本次考试生成「展示用选项」（重新编号 A、B、C…），
+   * 并记录 展示字母 → 原字母 的映射，判分时再映射回题库原始答案。
+   * 只作用于考试副本，题库原始题目（q.options / q.answer）保持不变。
+   */
+  var JUDGE_PAIR = [[true, '正确', '✓'], [false, '错误', '✗']];
+
+  function copyQuestion(q) {
+    var c = {};
+    for (var k in q) if (Object.prototype.hasOwnProperty.call(q, k)) c[k] = q[k];
+    return c;
+  }
+
+  function withShuffledOptions(q) {
+    var c = copyQuestion(q);
+    if ((q.type === 'single' || q.type === 'multiple') && q.options && q.options.length > 1) {
+      var order = A.practice.shuffle(q.options.map(function (x, i) { return i; }));
+      var opts = [], map = {};
+      order.forEach(function (oi, newIdx) {
+        var newKey = String.fromCharCode(65 + newIdx);
+        opts.push({ key: newKey, html: q.options[oi].html });
+        map[newKey] = q.options[oi].key;
+      });
+      c.opts = opts;
+      c.keyMap = map;
+    } else if (q.type === 'judge') {
+      // 判断题的「正确/错误」上下位置也随机，避免靠位置记答案
+      c.judgeOrder = Math.random() < 0.5 ? JUDGE_PAIR : [JUDGE_PAIR[1], JUDGE_PAIR[0]];
+    }
+    return c;
+  }
+
+  /* 界面上选的字母 → 题库原始字母（判断题等无映射时原样返回） */
+  function toOriginalSel(q, sel) {
+    if (!q.keyMap || sel === undefined || sel === null || sel === '') return sel;
+    if (q.type === 'multiple') {
+      return String(sel).split('').filter(Boolean).map(function (k) {
+        return q.keyMap[k] || k;
+      }).sort().join('');
+    }
+    return q.keyMap[sel] || sel;
+  }
+
   function start() {
     var s = setupState;
     var pool = poolOf(s);
     if (!pool.length) { util.toast('没有可用题目', 'err'); return; }
     var count = Math.min(s.count, pool.length);
-    var qs = A.practice.shuffle(pool).slice(0, count);
+    var qs = A.practice.shuffle(pool).slice(0, count).map(withShuffledOptions);
     store.setSetting('examCfg', { minutes: s.minutes, types: s.types });
 
     ex = {
@@ -167,7 +210,7 @@ window.App = window.App || {};
 
     if (q.type === 'single' || q.type === 'multiple') {
       h += '<div class="opts">';
-      q.options.forEach(function (o) {
+      (q.opts || q.options).forEach(function (o) {
         var isSel = q.type === 'single' ? (sel === o.key) : !!(sel && String(sel).indexOf(o.key) >= 0);
         h += '<button class="opt' + (isSel ? ' selected' : '') + '" data-act="e-opt" data-key="' + o.key + '">' +
           '<span class="opt-key">' + o.key + '</span><span class="opt-text">' + o.html + '</span></button>';
@@ -175,7 +218,7 @@ window.App = window.App || {};
       h += '</div>';
     } else if (q.type === 'judge') {
       h += '<div class="judge-opts">';
-      [[true, '正确', '✓'], [false, '错误', '✗']].forEach(function (p) {
+      (q.judgeOrder || JUDGE_PAIR).forEach(function (p) {
         var isSel = (sel === p[0]);
         h += '<button class="opt' + (isSel ? ' selected' : '') + '" data-act="e-opt" data-val="' + p[0] + '">' +
           '<span class="opt-key">' + p[2] + '</span><span class="opt-text">' + p[1] + '</span></button>';
@@ -257,7 +300,8 @@ window.App = window.App || {};
     ex.questions.forEach(function (q) {
       var v = ex.resp[q.id];
       var has = !(v === undefined || v === null || v === '');
-      var res = has ? parser.grade(q, v) : false;
+      // 界面上的字母是打乱后的，判分前映射回题库原始字母
+      var res = has ? parser.grade(q, toOriginalSel(q, v)) : false;
       if (res === null) {   // 简答题：不计入自动评分
         blankShort++;
         details.push({ qid: q.id, sel: has ? v : '', ok: null, type: q.type });
@@ -266,7 +310,8 @@ window.App = window.App || {};
       scoreable++;
       if (res) correct++; else wrong++;
       store.recordAnswer(ex.bankId, q.id, res);
-      details.push({ qid: q.id, sel: has ? v : '', ok: res, type: q.type });
+      // 保存原始字母，成绩单才能与题库答案正确对照
+      details.push({ qid: q.id, sel: has ? toOriginalSel(q, v) : '', ok: res, type: q.type });
     });
 
     var score = scoreable ? Math.round(correct / scoreable * 100) : 0;
