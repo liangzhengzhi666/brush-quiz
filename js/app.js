@@ -1020,6 +1020,38 @@ window.App = window.App || {};
     }, { passive: true });
   }
 
+  /* ---------- 入场画面 ---------- */
+  function runSplash() {
+    var el = document.getElementById('splash');
+    if (!el) return;
+    if (document.documentElement.classList.contains('splash-off')) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      return;
+    }
+    var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var hold = reduce ? 320 : 1350;
+    var done = false, timer = null;
+
+    function cleanup() {
+      clearTimeout(timer);
+      document.removeEventListener('touchstart', skip);
+      document.removeEventListener('keydown', skip);
+      el.removeEventListener('click', skip);
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }
+    function skip() {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      el.classList.add('out');
+      setTimeout(cleanup, 460);
+    }
+    timer = setTimeout(skip, hold);
+    el.addEventListener('click', skip);
+    document.addEventListener('touchstart', skip, { passive: true });
+    document.addEventListener('keydown', skip);
+  }
+
   /* ---------- 启动 ---------- */
   function start() {
     store.load();
@@ -1028,6 +1060,7 @@ window.App = window.App || {};
     window.addEventListener('hashchange', render);
     if (!location.hash) location.hash = '#/';
     render();
+    runSplash();
   }
 
   app.init = start;
