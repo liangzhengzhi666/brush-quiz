@@ -2,7 +2,7 @@
  * 数据结构：
  * { version, banks:[{id,name,createdAt,source,questions:[]}],
  *   records:{ [bankId]:{ [qid]:{c,w,last,time,fav,ok} } },
- *   exams:[...], settings:{theme} }
+ *   exams:[...], settings:{themeMode} }
  */
 window.App = window.App || {};
 (function (A) {
@@ -77,26 +77,6 @@ window.App = window.App || {};
     d.records[bank.id] = d.records[bank.id] || {};
     store.save();
     return bank;
-  };
-
-  /* 按 id 覆盖式导入：共享题库更新用。题库内容替换，做题记录原样保留 */
-  store.upsertBank = function (bank) {
-    var d = store.load();
-    var seen = {};
-    bank.questions.forEach(function (q, i) {
-      if (seen[q.id]) q.id = q.id + '#' + i;
-      seen[q.id] = 1;
-    });
-    for (var i = 0; i < d.banks.length; i++) {
-      if (d.banks[i].id === bank.id) {
-        var recs = d.records[bank.id] || {};
-        d.banks[i] = bank;
-        d.records[bank.id] = recs;
-        store.save();
-        return bank;
-      }
-    }
-    return store.addBank(bank);
   };
 
   store.deleteBank = function (id) {

@@ -124,9 +124,6 @@ window.App = window.App || {};
     var dz = document.getElementById('dropzone');
     if (dz) bindDropzone(dz);
 
-    // 共享题库区（仅首页）
-    if (r.name === 'home' && A.shared) A.shared.render();
-
     document.title = titleFor(r);
   }
 
@@ -161,13 +158,10 @@ window.App = window.App || {};
       '</div>';
     h += '</div>';
 
-    /* 共享题库池（js/shared.js 异步填充） */
-    h += '<div id="sharedSection" style="margin-top:14px"></div>';
-
     /* 题库列表 */
     if (!banks.length) {
-      h += '<div class="empty"><div class="e-ico">📚</div><div class="e-title">还没有本地题库</div>' +
-        '<div class="e-desc">可从上方「共享题库」一键加载，或导入自己的题库文件</div></div>';
+      h += '<div class="empty"><div class="e-ico">📚</div><div class="e-title">还没有题库</div>' +
+        '<div class="e-desc">导入 Word 或 txt 题库文件即可开始</div></div>';
       return h;
     }
 
@@ -190,7 +184,6 @@ window.App = window.App || {};
       h += '<span class="spacer"></span>';
       h += '<button class="btn sm ghost" data-act="bank-rename" data-id="' + b.id + '">重命名</button>';
       h += '<button class="btn sm ghost" data-act="bank-export" data-id="' + b.id + '">导出</button>';
-      h += '<button class="btn sm ghost" data-act="sh-export" data-id="' + b.id + '" title="导出为可发布到共享题库池的 JSON">导出共享包</button>';
       h += '<button class="btn sm danger" data-act="bank-del" data-id="' + b.id + '">删除</button>';
       h += '</div>';
       h += '</div>';
@@ -461,17 +454,29 @@ window.App = window.App || {};
   function importFiles(files) {
     var arr = Array.prototype.slice.call(files);
     if (!arr.length) return;
-    util.toast('正在解析 ' + arr.length + ' 个文件…');
+    var closeProg = util.modal({
+      title: '正在导入',
+      html: '<div class="import-progress"><div class="spinner"></div>' +
+        '<div class="small muted" id="importProgText">正在解析 ' + arr.length + ' 个文件，请稍候…</div></div>',
+      cancelText: null,
+      okText: null
+    });
     var reports = [];
-    var left = arr.length;
+    var left = arr.length, done = 0;
     arr.forEach(function (f) {
       A.parser.parseFile(f).then(function (res) {
         reports.push({ file: f.name, res: res });
       }).catch(function (err) {
         reports.push({ file: f.name, error: err && err.message ? err.message : String(err) });
       }).then(function () {
+        done++;
+        var t = document.getElementById('importProgText');
+        if (t) t.textContent = '正在解析 ' + done + '/' + arr.length + ' …';
         left--;
-        if (left === 0) finalizeImport(reports);
+        if (left === 0) {
+          if (closeProg) closeProg();
+          finalizeImport(reports);
+        }
       });
     });
   }
@@ -569,7 +574,6 @@ window.App = window.App || {};
 
     // 做题 / 考试
     if (act.indexOf('p-') === 0) { A.practice.handle(act, el); return; }
-    if (act.indexOf('sh-') === 0) { A.shared.handle(act, el); return; }
     if (act.indexOf('e-') === 0) {
       if (curRoute && curRoute.name === 'examrun') A.exam.handleRun(act, el);
       else A.exam.handleSetup(act, el);
@@ -915,33 +919,112 @@ window.App = window.App || {};
   }
 
   /* ---------- 主题 ---------- */
-  function applyTheme(t) {
-    document.documentElement.setAttribute('data-theme', t);
-    store.setSetting('theme', t);
+  var mql = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')) || null;
+
+  function resolvedTheme(mode) {
+    if (mode === 'light') return 'light';
+    if (mode === 'dark') return 'dark';
+    return (mql && mql.matches) ? 'dark' : 'light';
+  }
+
+  function applyTheme(mode, animate) {
+    var t = resolvedTheme(mode);
+    var html = document.documentElement;
+    if (animate) {
+      html.classList.add('theme-anim');
+      setTimeout(function () { html.classList.remove('theme-anim'); }, 420);
+    }
+    html.setAttribute('data-theme', t);
+    store.setSetting('themeMode', mode);
+    var btn = document.getElementById('themeBtn');
+    if (btn) btn.textContent = t === 'dark' ? '☀' : '◐';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-theme-mode]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-theme-mode') === mode);
+    });
   }
 
   function initTheme() {
-    var t = store.getSetting('theme', '');
-    if (!t) {
-      t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    var mode = store.getSetting('themeMode', '');
+    if (!mode) {
+      var old = store.getSetting('theme', '');
+      mode = old === 'dark' ? 'dark' : (old === 'light' ? 'light' : 'auto');
     }
-    applyTheme(t);
+    applyTheme(mode, false);
+
+    // 跟随系统时，系统主题变化实时同步
+    if (mql) {
+      var onSys = function () {
+        if (store.getSetting('themeMode', 'auto') === 'auto') applyTheme('auto', true);
+      };
+      if (mql.addEventListener) mql.addEventListener('change', onSys);
+      else if (mql.addListener) mql.addListener(onSys);
+    }
+
+    var ctrl = document.getElementById('themeCtrl');
     var btn = document.getElementById('themeBtn');
-    if (btn) {
-      btn.addEventListener('click', function () {
-        var nt = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        applyTheme(nt);
-        var btn2 = document.getElementById('themeBtn');
-        if (btn2) btn2.textContent = nt === 'dark' ? '☀' : '◐';
+    if (!btn) return;
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = ctrl.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', function (e) {
+      if (ctrl && !ctrl.contains(e.target)) {
+        ctrl.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-theme-mode]'), function (b) {
+      b.addEventListener('click', function () {
+        applyTheme(b.getAttribute('data-theme-mode'), true);
+        ctrl.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
       });
-      btn.textContent = t === 'dark' ? '☀' : '◐';
-    }
+    });
+  }
+
+  /* ---------- 移动端滑动手势（练习 / 考试翻题） ---------- */
+  var swipeBound = false;
+  function bindSwipe() {
+    if (swipeBound) return;
+    swipeBound = true;
+    var root = document.getElementById('app');
+    if (!root) return;
+    var sx = 0, sy = 0, tracking = false;
+
+    root.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) return;
+      var t = e.target;
+      if (t && t.closest && t.closest('input,textarea,select,.opt,.card-cell')) return;  // 不干扰输入与选项
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      tracking = true;
+    }, { passive: true });
+
+    root.addEventListener('touchend', function (e) {
+      if (!tracking) return;
+      tracking = false;
+      var dx = e.changedTouches[0].clientX - sx;
+      var dy = e.changedTouches[0].clientY - sy;
+      // 仅处理明显的横向滑动
+      if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      var route = curRoute;
+      if (!route) return;
+      if (route.name === 'practice' && A.practice.active()) {
+        if (dx < 0) A.practice.handle('p-next', document.body);
+        else A.practice.handle('p-prev', document.body);
+      } else if (route.name === 'examrun' && A.exam.active()) {
+        if (dx < 0) A.exam.handleRun('e-next', document.body);
+        else A.exam.handleRun('e-prev', document.body);
+      }
+    }, { passive: true });
   }
 
   /* ---------- 启动 ---------- */
   function start() {
     store.load();
     initTheme();
+    bindSwipe();
     window.addEventListener('hashchange', render);
     if (!location.hash) location.hash = '#/';
     render();

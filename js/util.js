@@ -138,7 +138,7 @@ window.App = window.App || {};
       '<div class="modal-body">' + bodyHtml + '</div>' +
       '<div class="modal-actions">' +
       (opts.cancelText === null ? '' : '<button class="btn" data-mo="cancel">' + util.esc(opts.cancelText || '取消') + '</button>') +
-      '<button class="btn ' + (opts.danger ? 'danger' : 'primary') + '" data-mo="ok">' + util.esc(opts.okText || '确定') + '</button>' +
+      (opts.okText === null ? '' : '<button class="btn ' + (opts.danger ? 'danger' : 'primary') + '" data-mo="ok">' + util.esc(opts.okText || '确定') + '</button>') +
       '</div></div>';
     root.appendChild(mask);
 
