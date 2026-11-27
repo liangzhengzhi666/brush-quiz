@@ -135,9 +135,6 @@ window.App = window.App || {};
       });
       c.opts = opts;
       c.keyMap = map;
-    } else if (q.type === 'judge') {
-      // 判断题的「正确/错误」上下位置也随机，避免靠位置记答案
-      c.judgeOrder = Math.random() < 0.5 ? JUDGE_PAIR : [JUDGE_PAIR[1], JUDGE_PAIR[0]];
     }
     return c;
   }
@@ -218,7 +215,7 @@ window.App = window.App || {};
       h += '</div>';
     } else if (q.type === 'judge') {
       h += '<div class="judge-opts">';
-      (q.judgeOrder || JUDGE_PAIR).forEach(function (p) {
+      JUDGE_PAIR.forEach(function (p) {
         var isSel = (sel === p[0]);
         h += '<button class="opt' + (isSel ? ' selected' : '') + '" data-act="e-opt" data-val="' + p[0] + '">' +
           '<span class="opt-key">' + p[2] + '</span><span class="opt-text">' + p[1] + '</span></button>';
